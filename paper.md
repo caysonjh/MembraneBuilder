@@ -38,7 +38,8 @@ cost. See \autoref{fig:figure1} for specific time
 comparisons. The comparisons emphasize that not only does
 `MembraneBuilder` run orders of magnitude faster than state-of-the-art
 programs [@Jo:2008; @Jo:2009; @Wu:2014],
-it enables generation of systems several orders of magnitude larger.
+it enables generation of systems about five times larger than
+CHARMM-GUI's limit of 3 million atoms (14 million atoms here).
 
 `MembraneBuilder` enables customizable embedding of proteins into a
 membrane. Users can modify lipid types and their ratios, the location to
