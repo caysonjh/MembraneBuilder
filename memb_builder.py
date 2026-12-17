@@ -232,19 +232,26 @@ def insert_protein(protein_file, outfile, atom_number, res_number):
     Returns:
         _int, int_: Tuple of the atom number and residue number of the last atom inserted
     """
+    new_atom, new_res = atom_number, res_number
+    prev_residue = None
     with open(protein_file, 'r') as f, open(outfile, 'a') as out:
         for line in f:
             if line.startswith("ATOM"):
-                new_atom = atom_number
-                new_res = res_number
+                # A new residue starts whenever the chain, residue number or insertion code changes
+                residue = line[21:27]
+                if prev_residue is not None and residue != prev_residue:
+                    new_res += 1
+                prev_residue = residue
                 out.write(line[:6] + "{:5d}".format(new_atom % 100000) + line[11:22] + "{:4d}".format(new_res % 10000) + line[26:])
                 new_atom += 1
-                
+
             if line.startswith("TER"):
-                new_res += 1
                 out.write(line[:6] + "{:5d}".format(new_atom % 100000) + line[11:22] + "{:4d}".format(new_res % 10000) + line[26:])
                 new_atom += 1
-    
+
+    # Return the next unused numbers so the next protein or the lipids start a new residue
+    if prev_residue is not None:
+        new_res += 1
     return new_atom, new_res
 
 
@@ -277,12 +284,12 @@ def run_builder(lipids, lipid_ratios, output, box_size, proteins=[], z=0, buffer
     lipid_files = get_lipid_files(lipids)
     constricted_lipid_files = constrict_lipids(lipid_files, xy_scale=xy_constrict, z_scale=z_constrict)
     lipid_ratios = {constricted_lipid_files[i]: lipid_ratios[i] for i in range(len(constricted_lipid_files))}
+    atom_num, res_num = 1, 1
     if len(proteins) > 0:
         print(f'Getting protein dimensions for {len(proteins)} proteins')
         protein_dims = [{i: get_dims_at_z(protein, i) for i in range(int(2*round(int(-box_size)/2)), int(2*round(int(box_size)+2/2)), 2)} for protein in proteins]
 
         print('Inserting proteins')
-        atom_num, res_num = 1, 1
         for protein in proteins:
             atom_num, res_num = insert_protein(protein, output, atom_number=atom_num, res_number=res_num)
     else:
