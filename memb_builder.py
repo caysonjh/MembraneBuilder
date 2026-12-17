@@ -2,7 +2,6 @@ import sys
 import os
 from Bio import PDB 
 import numpy as np
-import string
 import time
 
 def get_lipid_files(lipids):
@@ -106,26 +105,6 @@ def get_dimensions(pdb):
 
     return dim_x, dim_y, dim_z
 
-# Turn into to string if int is more than 5 digits 
-def numberToBase(n, b):
-    """ Convert a number to a string in a given base
-
-    Args:
-        n (_int_): Number to convert
-        b (_int_): Base to convert the number to
-
-    Returns:
-        _str_: String representation of the number in the given base
-    """
-    if n == 0:
-        return [0]
-    digits = []
-    while n:
-        digits.append(int(n % b))
-        n //= b
-    s = "0123456789" + string.ascii_uppercase[:b-10] 
-    return "".join([s[x] for x in digits[::-1]])
-
 def check_clash(x, y, protein_min_x, protein_max_x, protein_min_y, protein_max_y):
     """ Check if a lipid is in the protein
 
@@ -206,13 +185,9 @@ def insert_lipids(lipid_files, box_size, lipid_ratios, protein_dims, outfile, z=
                         if bad_pos:
                                 break
                         else: 
-                            # If the atom number is more than 5 digits, convert to base 20
-                            if len(str(atom_number)) > 5: 
-                                a_num = numberToBase(atom_number, 20)
-                                lines.append(line[:6] + a_num.rjust(5) + line[11:22] + "{:4d}".format(res_number) + line[26:30] + "{:8.3f}".format(new_x) + "{:8.3f}".format(new_y) + "{:8.3f}".format(new_z) + line[54:])
-                            else:
-                                # Otherwise, just write the atom number
-                                lines.append(line[:6] + "{:5d}".format(atom_number) + line[11:22] + "{:4d}".format(res_number) + line[26:30] + "{:8.3f}".format(new_x) + "{:8.3f}".format(new_y) + "{:8.3f}".format(new_z) + line[54:])
+                            # The PDB atom serial (5 columns) and residue number (4 columns) are fixed-width.
+                            # Wrap them as GROMACS does, so large systems never shift the coordinate columns.
+                            lines.append(line[:6] + "{:5d}".format(atom_number % 100000) + line[11:22] + "{:4d}".format(res_number % 10000) + line[26:30] + "{:8.3f}".format(new_x) + "{:8.3f}".format(new_y) + "{:8.3f}".format(new_z) + line[54:])
 
                         atom_number += 1
 
@@ -262,12 +237,12 @@ def insert_protein(protein_file, outfile, atom_number, res_number):
             if line.startswith("ATOM"):
                 new_atom = atom_number
                 new_res = res_number
-                out.write(line[:6] + "{:5d}".format(new_atom) + line[11:22] + "{:4d}".format(new_res) + line[26:])
+                out.write(line[:6] + "{:5d}".format(new_atom % 100000) + line[11:22] + "{:4d}".format(new_res % 10000) + line[26:])
                 new_atom += 1
                 
             if line.startswith("TER"):
                 new_res += 1
-                out.write(line[:6] + "{:5d}".format(new_atom) + line[11:22] + "{:4d}".format(new_res) + line[26:])
+                out.write(line[:6] + "{:5d}".format(new_atom % 100000) + line[11:22] + "{:4d}".format(new_res % 10000) + line[26:])
                 new_atom += 1
     
     return new_atom, new_res
