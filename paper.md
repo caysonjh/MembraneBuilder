@@ -32,13 +32,14 @@ simulation contains several million atoms, embedding the protein into a
 membrane becomes computationally expensive. `MembraneBuilder`
 [@MembraneBuilder] speeds up the generation of these membranes by
 simplifying the lipid insertion process, which allows membranes to be
-generated for these larger systems. Realistic lipid densities and
-elimination of infinite forces caused by overlapping atoms are achieved
-at a low computational cost. See \autoref{fig:figure1} for specific time
+generated for these larger systems. Realistic lipid densities without
+overlapping atoms within a leaflet are achieved at a low computational
+cost. See \autoref{fig:figure1} for specific time
 comparisons. The comparisons emphasize that not only does
 `MembraneBuilder` run orders of magnitude faster than state-of-the-art
 programs [@Jo:2008; @Jo:2009; @Wu:2014],
-it enables generation of systems several orders of magnitude larger.
+it enables generation of systems about five times larger than
+CHARMM-GUI's limit of 3 million atoms (14 million atoms here).
 
 `MembraneBuilder` enables customizable embedding of proteins into a
 membrane. Users can modify lipid types and their ratios, the location to
@@ -94,8 +95,10 @@ system run without error.
 
 The core algorithm centers around the idea of compressing atom positions
 within the lipid to reduce the amount of space each lipid occupies,
-allowing insertion of more lipids in the same space with no overlapping
-atoms (avoiding steric clashes). The lipids are constricted by two
+allowing insertion of more lipids in the same space without overlapping
+atoms within a leaflet (avoiding steric clashes). Atoms near the
+midplane of the bilayer can still come close, so the membrane should be
+energy-minimized before dynamics. The lipids are constricted by two
 user-defined factors, one for compression in the $x$-$y$ plane and
 another in $z$ direction. An example constriction is shown for the POPE
 lipid in \autoref{fig:figure2}. \autoref{fig:figure2} shows that the lipid
@@ -119,21 +122,20 @@ centered prior to running `MembraneBuilder`). After a lipid is inserted,
 the insertion moves the exact width of the inserted lipids plus a
 customizable buffer, which can be adjusted to customize lipid density.
 Once the insertion reaches the $x$ coordinate corresponding to the
-defined box size, $x$ is reset and $y$ is adjusted by the maximum width
-of all the lipids being inserted. This process continues until both $x$
-and $y$ reach the box size. Then, the lipids are reflected across the
-$x$-$y$ plane, moved upwards in the $z$-direction by a specified buffer,
+defined box size, $x$ is reset and $y$ is adjusted by the width of the
+last lipid inserted plus the buffer. This process continues until both $x$
+and $y$ reach the box size. Then, the lipids are turned upside down by a
+180° rotation about the $x$ axis, moved upwards in the $z$-direction by a specified buffer,
 and the process repeats to generate the second leaflet. The buffer
 between lipids can be adjusted to allow for more or less extreme
 constriction of the lipids while continuing to avoid clashes.
 
 Before any lipid is inserted into the system, the maximum and minimum
 $x$ and $y$ protein coordinates are retrieved from the pre-computed
-values for the positions of the center, highest, and lowest atoms in the
-lipid. If the coordinates of any of these three spots on the lipid have
-an $x$ or $y$ coordinate that is smaller than the maximum value and
-greater than the minimum value (they overlap the protein), the lipid is
-not inserted, and insertion moves to the next position. This process
+values at the heights of the center, top, and bottom of the lipid. If
+any atom of the lipid has both its $x$ and its $y$ coordinate between the
+protein's minimum and maximum values at one of these heights (it overlaps
+the protein), the lipid is not inserted, and insertion moves to the next position. This process
 greatly reduces likelihood of steric clashes in the generated membrane
 configuration, and performs the insertion in a very timely manner.
 
