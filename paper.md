@@ -121,8 +121,8 @@ customizable buffer, which can be adjusted to customize lipid density.
 Once the insertion reaches the $x$ coordinate corresponding to the
 defined box size, $x$ is reset and $y$ is adjusted by the maximum width
 of all the lipids being inserted. This process continues until both $x$
-and $y$ reach the box size. Then, the lipids are reflected across the
-$x$-$y$ plane, moved upwards in the $z$-direction by a specified buffer,
+and $y$ reach the box size. Then, the lipids are turned upside down by a
+180° rotation about the $x$ axis, moved upwards in the $z$-direction by a specified buffer,
 and the process repeats to generate the second leaflet. The buffer
 between lipids can be adjusted to allow for more or less extreme
 constriction of the lipids while continuing to avoid clashes.

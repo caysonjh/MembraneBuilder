@@ -184,8 +184,11 @@ def insert_lipids(lipid_files, box_size, lipid_ratios, protein_dims, outfile, z=
                         new_x = float(line[30:38]) + x
                         new_y = float(line[38:46]) + y
                         new_z = float(line[46:54]) + z
-                        # If this is the first leaflet, flip the lipid upside down
+                        # If this is the first leaflet, turn the lipid upside down by a 180° rotation
+                        # about the x axis (y -> -y, z -> -z). Negating z alone would be a mirror
+                        # reflection, which inverts every stereocenter (glycerol C2, cholesterol).
                         if first_leaflet:
+                            new_y = -new_y + 2*y
                             new_z = -new_z + 2*z
 
                         # Check if the lipid is in the protein at the given z coordinate
