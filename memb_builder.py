@@ -2,7 +2,6 @@ import sys
 import os
 from Bio import PDB 
 import numpy as np
-import string
 import time
 
 def get_lipid_files(lipids):
@@ -106,26 +105,6 @@ def get_dimensions(pdb):
 
     return dim_x, dim_y, dim_z
 
-# Turn into to string if int is more than 5 digits 
-def numberToBase(n, b):
-    """ Convert a number to a string in a given base
-
-    Args:
-        n (_int_): Number to convert
-        b (_int_): Base to convert the number to
-
-    Returns:
-        _str_: String representation of the number in the given base
-    """
-    if n == 0:
-        return [0]
-    digits = []
-    while n:
-        digits.append(int(n % b))
-        n //= b
-    s = "0123456789" + string.ascii_uppercase[:b-10] 
-    return "".join([s[x] for x in digits[::-1]])
-
 def check_clash(x, y, protein_min_x, protein_max_x, protein_min_y, protein_max_y):
     """ Check if a lipid is in the protein
 
@@ -184,8 +163,11 @@ def insert_lipids(lipid_files, box_size, lipid_ratios, protein_dims, outfile, z=
                         new_x = float(line[30:38]) + x
                         new_y = float(line[38:46]) + y
                         new_z = float(line[46:54]) + z
-                        # If this is the first leaflet, flip the lipid upside down
+                        # If this is the first leaflet, turn the lipid upside down by a 180° rotation
+                        # about the x axis (y -> -y, z -> -z). Negating z alone would be a mirror
+                        # reflection, which inverts every stereocenter (glycerol C2, cholesterol).
                         if first_leaflet:
+                            new_y = -new_y + 2*y
                             new_z = -new_z + 2*z
 
                         # Check if the lipid is in the protein at the given z coordinate
@@ -203,13 +185,9 @@ def insert_lipids(lipid_files, box_size, lipid_ratios, protein_dims, outfile, z=
                         if bad_pos:
                                 break
                         else: 
-                            # If the atom number is more than 5 digits, convert to base 20
-                            if len(str(atom_number)) > 5: 
-                                a_num = numberToBase(atom_number, 20)
-                                lines.append(line[:6] + a_num.rjust(5) + line[11:22] + "{:4d}".format(res_number) + line[26:30] + "{:8.3f}".format(new_x) + "{:8.3f}".format(new_y) + "{:8.3f}".format(new_z) + line[54:])
-                            else:
-                                # Otherwise, just write the atom number
-                                lines.append(line[:6] + "{:5d}".format(atom_number) + line[11:22] + "{:4d}".format(res_number) + line[26:30] + "{:8.3f}".format(new_x) + "{:8.3f}".format(new_y) + "{:8.3f}".format(new_z) + line[54:])
+                            # The PDB atom serial (5 columns) and residue number (4 columns) are fixed-width.
+                            # Wrap them as GROMACS does, so large systems never shift the coordinate columns.
+                            lines.append(line[:6] + "{:5d}".format(atom_number % 100000) + line[11:22] + "{:4d}".format(res_number % 10000) + line[26:30] + "{:8.3f}".format(new_x) + "{:8.3f}".format(new_y) + "{:8.3f}".format(new_z) + line[54:])
 
                         atom_number += 1
 
@@ -254,19 +232,26 @@ def insert_protein(protein_file, outfile, atom_number, res_number):
     Returns:
         _int, int_: Tuple of the atom number and residue number of the last atom inserted
     """
+    new_atom, new_res = atom_number, res_number
+    prev_residue = None
     with open(protein_file, 'r') as f, open(outfile, 'a') as out:
         for line in f:
             if line.startswith("ATOM"):
-                new_atom = atom_number
-                new_res = res_number
-                out.write(line[:6] + "{:5d}".format(new_atom) + line[11:22] + "{:4d}".format(new_res) + line[26:])
+                # A new residue starts whenever the chain, residue number or insertion code changes
+                residue = line[21:27]
+                if prev_residue is not None and residue != prev_residue:
+                    new_res += 1
+                prev_residue = residue
+                out.write(line[:6] + "{:5d}".format(new_atom % 100000) + line[11:22] + "{:4d}".format(new_res % 10000) + line[26:])
                 new_atom += 1
-                
+
             if line.startswith("TER"):
-                new_res += 1
-                out.write(line[:6] + "{:5d}".format(new_atom) + line[11:22] + "{:4d}".format(new_res) + line[26:])
+                out.write(line[:6] + "{:5d}".format(new_atom % 100000) + line[11:22] + "{:4d}".format(new_res % 10000) + line[26:])
                 new_atom += 1
-    
+
+    # Return the next unused numbers so the next protein or the lipids start a new residue
+    if prev_residue is not None:
+        new_res += 1
     return new_atom, new_res
 
 
@@ -299,12 +284,12 @@ def run_builder(lipids, lipid_ratios, output, box_size, proteins=[], z=0, buffer
     lipid_files = get_lipid_files(lipids)
     constricted_lipid_files = constrict_lipids(lipid_files, xy_scale=xy_constrict, z_scale=z_constrict)
     lipid_ratios = {constricted_lipid_files[i]: lipid_ratios[i] for i in range(len(constricted_lipid_files))}
+    atom_num, res_num = 1, 1
     if len(proteins) > 0:
         print(f'Getting protein dimensions for {len(proteins)} proteins')
         protein_dims = [{i: get_dims_at_z(protein, i) for i in range(int(2*round(int(-box_size)/2)), int(2*round(int(box_size)+2/2)), 2)} for protein in proteins]
 
         print('Inserting proteins')
-        atom_num, res_num = 1, 1
         for protein in proteins:
             atom_num, res_num = insert_protein(protein, output, atom_number=atom_num, res_number=res_num)
     else:
